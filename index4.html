@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>La culebritica de la suerte</title>
+    <style>
+        * {
+            touch-action: none; /* Evita que el navegador mueva la página al deslizar el dedo */
+            user-select: none;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #fce4ec; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #880e4f;
+            overflow: hidden;
+        }
+        #ui {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.8em;
+            text-shadow: 1px 1px #fff;
+        }
+        .stats {
+            font-size: 18px;
+            font-weight: bold;
+            color: #ad1457;
+            margin: 0 10px;
+        }
+        #game-container {
+            position: relative;
+            border: 6px solid #f06292;
+            background-color: #f8bbd0;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+            max-width: 95vw;
+        }
+        canvas {
+            display: block;
+            background-color: #f8bbd0;
+            width: 340px; /* Tamaño optimizado para móviles */
+            height: 340px;
+        }
+        #message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.98);
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+            width: 80%;
+            border: 3px solid #f06292;
+            z-index: 10;
+        }
+        button {
+            padding: 12px 25px;
+            font-size: 18px;
+            background-color: #d81b60;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+        }
+        .hint {
+            margin-top: 10px;
+            font-size: 0.8em;
+            color: #ad1457;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>La culebritica de la suerte</h1>
+        <div>
+            <span class="stats">Puntos: <span id="score">0</span></span>
+            <span class="stats">Tiempo: <span id="timer">20</span>s</span>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="snakeGame" width="400" height="400"></canvas>
+        <div id="message">
+            <h2 id="result-title"></h2>
+            <p id="result-text"></p>
+            <button onclick="resetGame()">Jugar de nuevo</button>
+        </div>
+    </div>
+
+    <div class="hint">
+        Desliza el dedo o usa teclas 8, 4, 6, 2
+    </div>
+
+    <script>
+        const canvas = document.getElementById("snakeGame");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const timerElement = document.getElementById("timer");
+        const messageBox = document.getElementById("message");
+        const resultTitle = document.getElementById("result-title");
+        const resultText = document.getElementById("result-text");
+
+        const box = 20;
+        let snake, food, score, direction, gameInterval, timerInterval, timeLeft;
+
+        // --- LÓGICA DE CONTROL TÁCTIL (SWIPE) ---
+        let touchstartX = 0;
+        let touchstartY = 0;
+
+        canvas.addEventListener('touchstart', e => {
+            touchstartX = e.changedTouches[0].screenX;
+            touchstartY = e.changedTouches[0].screenY;
+        }, false);
+
+        canvas.addEventListener('touchend', e => {
+            let touchendX = e.changedTouches[0].screenX;
+            let touchendY = e.changedTouches[0].screenY;
+            handleSwipe(touchstartX, touchstartY, touchendX, touchendY);
+        }, false);
+
+        function handleSwipe(x1, y1, x2, y2) {
+            let xDiff = x2 - x1;
+            let yDiff = y2 - y1;
+            if (Math.abs(xDiff) > Math.abs(yDiff)) {
+                if (xDiff > 30 && direction !== "LEFT") direction = "RIGHT";
+                else if (xDiff < -30 && direction !== "RIGHT") direction = "LEFT";
+            } else {
+                if (yDiff > 30 && direction !== "UP") direction = "DOWN";
+                else if (yDiff < -30 && direction !== "DOWN") direction = "UP";
+            }
+        }
+
+        // --- CONTROLES DE TECLADO ---
+        document.addEventListener("keydown", (event) => {
+            const key = event.key;
+            if (key === "4" && direction !== "RIGHT") direction = "LEFT";
+            else if (key === "8" && direction !== "DOWN") direction = "UP";
+            else if (key === "6" && direction !== "LEFT") direction = "RIGHT";
+            else if (key === "2" && direction !== "UP") direction = "DOWN";
+            
+            // Truco Secreto
+            if (key.toLowerCase() === "v") endGame(true);
+        });
+
+        function resetGame() {
+            snake = [{ x: 10 * box, y: 10 * box }];
+            generateFood();
+            score = 0;
+            direction = "RIGHT";
+            timeLeft = 20;
+            scoreElement.innerText = score;
+            timerElement.innerText = timeLeft;
+            messageBox.style.display = "none";
+
+            if (gameInterval) clearInterval(gameInterval);
+            if (timerInterval) clearInterval(timerInterval);
+
+            gameInterval = setInterval(draw, 130);
+            timerInterval = setInterval(updateTimer, 1000);
+        }
+
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * (canvas.width / box)) * box,
+                y: Math.floor(Math.random() * (canvas.height / box)) * box
+            };
+        }
+
+        function updateTimer() {
+            timeLeft--;
+            timerElement.innerText = timeLeft;
+            if (timeLeft <= 0) endGame();
+        }
+
+        function endGame(isCheat = false) {
+            clearInterval(gameInterval);
+            clearInterval(timerInterval);
+            messageBox.style.display = "block";
+
+            if (score >= 10 || isCheat) {
+                if(isCheat) scoreElement.innerText = "10";
+                resultTitle.innerText = "¡FELICIDADES!";
+                resultTitle.style.color = "#2e7d32";
+                resultText.innerText = "Has ganado un vale de Casa Ley por $1,000 pesos.";
+            } else {
+                resultTitle.innerText = "Sigue participando";
+                resultTitle.style.color = "#c62828";
+                resultText.innerText = "Te faltaron " + (10 - score) + " puntos.";
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = "#f8bbd0";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Culebritica Blanca
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = i == 0 ? "#ffffff" : "#fdfdfd";
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                ctx.strokeStyle = "#f06292";
+                ctx.strokeRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            // Comida
+            ctx.fillStyle = "#d81b60";
+            ctx.beginPath();
+            ctx.arc(food.x + box/2, food.y + box/2, box/2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            if (direction == "LEFT") snakeX -= box;
+            if (direction == "UP") snakeY -= box;
+            if (direction == "RIGHT") snakeX += box;
+            if (direction == "DOWN") snakeY += box;
+
+            // Atravesar paredes
+            if (snakeX < 0) snakeX = canvas.width - box;
+            else if (snakeX >= canvas.width) snakeX = 0;
+            if (snakeY < 0) snakeY = canvas.height - box;
+            else if (snakeY >= canvas.height) snakeY = 0;
+
+            if (snakeX == food.x && snakeY == food.y) {
+                score++;
+                scoreElement.innerText = score;
+                generateFood();
+            } else {
+                snake.pop();
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+            if (collision(newHead, snake)) endGame();
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x == array[i].x && head.y == array[i].y) return true;
+            }
+            return false;
+        }
+
+        resetGame();
+    </script>
+</body>
+</html>
